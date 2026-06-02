@@ -1,0 +1,53 @@
+{
+  "name": "@senchabrew/elevenlabs-sfx-mcp",
+  "version": "0.1.0",
+  "description": "MCP server for ElevenLabs Sound Effects - generate SFX/ambience audio (128kbps MP3) from English prompts",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "elevenlabs",
+    "sound-effects",
+    "sfx",
+    "ambience",
+    "audio-generation",
+    "anthropic",
+    "claude"
+  ],
+  "license": "MIT",
+  "author": "senchabrew",
+  "homepage": "https://github.com/senchabrew/sound-gen-mcp/tree/main/packages/elevenlabs-sfx",
+  "bugs": "https://github.com/senchabrew/sound-gen-mcp/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/senchabrew/sound-gen-mcp.git",
+    "directory": "packages/elevenlabs-sfx"
+  },
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "elevenlabs-sfx-mcp": "dist/index.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --platform=node --target=node20 --format=esm --outfile=dist/index.js --banner:js=\"#!/usr/bin/env node\"",
+    "clean": "rm -rf dist",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "esbuild": "^0.24.2",
+    "typescript": "^5.7.2"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

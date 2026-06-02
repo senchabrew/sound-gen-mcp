@@ -1,0 +1,15 @@
+{
+  "name": "sound-gen-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MCP servers for AI audio generation (Google Gemini TTS + ElevenLabs Sound Effects)",
+  "type": "module",
+  "packageManager": "pnpm@10.30.2",
+  "scripts": {
+    "build": "pnpm -r build",
+    "clean": "pnpm -r clean"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
