@@ -1,7 +1,7 @@
 {
   "name": "@senchabrew/gemini-tts-mcp",
-  "version": "0.1.0",
-  "description": "MCP server for Google Gemini TTS - generate speech audio from text via gemini-2.5-flash-preview-tts",
+  "version": "0.2.0",
+  "description": "MCP server for Google Gemini TTS - generate speech audio from text via the latest Gemini flash TTS model",
   "keywords": [
     "mcp",
     "model-context-protocol",

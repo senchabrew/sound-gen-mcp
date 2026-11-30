@@ -15454,7 +15454,68 @@ var StdioServerTransport = class {
 // src/index.ts
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-var GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent";
+var GEMINI_API_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models/";
+var FLASH_TTS_MODEL_PATTERN = /^gemini-(\d+(?:\.\d+)*)-flash-(preview-)?tts(-preview)?$/;
+function compareVersions(a, b) {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const diff = (a[i] ?? 0) - (b[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+function pickLatestFlashTtsModel(modelNames) {
+  const candidates = modelNames.flatMap((name) => {
+    const m = FLASH_TTS_MODEL_PATTERN.exec(name);
+    if (!m) return [];
+    return [{
+      name,
+      version: m[1].split(".").map(Number),
+      preview: Boolean(m[2] || m[3])
+    }];
+  });
+  candidates.sort(
+    (a, b) => compareVersions(b.version, a.version) || Number(a.preview) - Number(b.preview)
+  );
+  return candidates[0]?.name;
+}
+async function listGenerateContentModels(apiKey) {
+  const names = [];
+  let pageToken;
+  do {
+    const params = new URLSearchParams({ key: apiKey, pageSize: "1000" });
+    if (pageToken) params.set("pageToken", pageToken);
+    const res = await fetch(`${GEMINI_API_BASE_URL}?${params}`);
+    if (!res.ok) {
+      throw new HTTPError(res.status, await res.text());
+    }
+    const data = await res.json();
+    for (const model of data.models ?? []) {
+      if (model.supportedGenerationMethods?.includes("generateContent")) {
+        names.push(model.name.replace(/^models\//, ""));
+      }
+    }
+    pageToken = data.nextPageToken;
+  } while (pageToken);
+  return names;
+}
+var resolvedModel;
+function resolveTtsModel(apiKey) {
+  const fromEnv = process.env.GEMINI_TTS_MODEL?.trim();
+  if (fromEnv) return Promise.resolve(fromEnv);
+  resolvedModel ??= listGenerateContentModels(apiKey).then((names) => {
+    const model = pickLatestFlashTtsModel(names);
+    if (!model) {
+      throw new Error(
+        "No Gemini flash TTS model found in the model list. Set GEMINI_TTS_MODEL to choose one."
+      );
+    }
+    return model;
+  }).catch((e) => {
+    resolvedModel = void 0;
+    throw e;
+  });
+  return resolvedModel;
+}
 var AVAILABLE_VOICES = [
   "Zephyr",
   "Puck",
@@ -15496,7 +15557,7 @@ var HTTPError = class extends Error {
     this.body = body;
   }
 };
-async function callGeminiTTS(prompt, voiceName, apiKey) {
+async function callGeminiTTS(model, prompt, voiceName, apiKey) {
   const body = JSON.stringify({
     contents: [{ parts: [{ text: prompt }] }],
     generationConfig: {
@@ -15508,7 +15569,8 @@ async function callGeminiTTS(prompt, voiceName, apiKey) {
       }
     }
   });
-  const res = await fetch(`${GEMINI_API_URL}?key=${apiKey}`, {
+  const url = `${GEMINI_API_BASE_URL}${encodeURIComponent(model)}:generateContent`;
+  const res = await fetch(`${url}?key=${apiKey}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body
@@ -15561,12 +15623,13 @@ async function generateVoice(args) {
     );
   }
   const started = Date.now();
+  const model = await resolveTtsModel(apiKey);
   let attempt = 0;
   let pcm;
   while (true) {
     attempt += 1;
     try {
-      pcm = await callGeminiTTS(args.prompt, args.voice_name, apiKey);
+      pcm = await callGeminiTTS(model, args.prompt, args.voice_name, apiKey);
       break;
     } catch (e) {
       if (e instanceof HTTPError && e.status === 429 && attempt <= MAX_RETRIES) {
@@ -15581,11 +15644,12 @@ async function generateVoice(args) {
   await writeFile(args.output_path, wav);
   return {
     output_path: args.output_path,
+    model,
     duration_ms: Date.now() - started
   };
 }
 var server = new Server(
-  { name: "sound-voice-mcp", version: "0.1.0" },
+  { name: "sound-voice-mcp", version: "0.2.0" },
   { capabilities: { tools: {} } }
 );
 server.setRequestHandler(ListToolsRequestSchema, async () => ({

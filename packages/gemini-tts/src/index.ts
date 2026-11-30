@@ -7,6 +7,7 @@
  *   - list-voices:    利用可能な Gemini voice 一覧を返す
  *
  * Auth: GEMINI_API_KEY 環境変数
+ * Model: GEMINI_TTS_MODEL 環境変数。省略時は一覧 API から最新の flash 系 TTS モデルを選ぶ
  * Transport: stdio
  */
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
@@ -18,9 +19,98 @@ import {
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
-const GEMINI_API_URL =
-  "https://generativelanguage.googleapis.com/v1beta/models/" +
-  "gemini-2.5-flash-preview-tts:generateContent";
+const GEMINI_API_BASE_URL =
+  "https://generativelanguage.googleapis.com/v1beta/models/";
+
+// flash 系の TTS モデル名。lite・pro は対象外。
+// 例: gemini-3.8-flash-tts / gemini-3.1-flash-tts-preview / gemini-2.5-flash-preview-tts
+const FLASH_TTS_MODEL_PATTERN =
+  /^gemini-(\d+(?:\.\d+)*)-flash-(preview-)?tts(-preview)?$/;
+
+interface ListModelsResponse {
+  models?: Array<{ name: string; supportedGenerationMethods?: string[] }>;
+  nextPageToken?: string;
+}
+
+function compareVersions(a: number[], b: number[]): number {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const diff = (a[i] ?? 0) - (b[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+/**
+ * 一覧 API が返したモデル名から、バージョンが一番新しい flash 系 TTS モデルを選ぶ。
+ * 同じバージョンなら preview より正式版を選ぶ。
+ * 一覧には廃止予定のモデルも区別なく載るため、並び順ではなくバージョン番号で選ぶ。
+ */
+function pickLatestFlashTtsModel(modelNames: string[]): string | undefined {
+  const candidates = modelNames.flatMap((name) => {
+    const m = FLASH_TTS_MODEL_PATTERN.exec(name);
+    if (!m) return [];
+    return [{
+      name,
+      version: m[1].split(".").map(Number),
+      preview: Boolean(m[2] || m[3]),
+    }];
+  });
+  candidates.sort(
+    (a, b) =>
+      compareVersions(b.version, a.version) ||
+      Number(a.preview) - Number(b.preview),
+  );
+  return candidates[0]?.name;
+}
+
+async function listGenerateContentModels(apiKey: string): Promise<string[]> {
+  const names: string[] = [];
+  let pageToken: string | undefined;
+  do {
+    const params = new URLSearchParams({ key: apiKey, pageSize: "1000" });
+    if (pageToken) params.set("pageToken", pageToken);
+    const res = await fetch(`${GEMINI_API_BASE_URL}?${params}`);
+    if (!res.ok) {
+      throw new HTTPError(res.status, await res.text());
+    }
+    const data = (await res.json()) as ListModelsResponse;
+    for (const model of data.models ?? []) {
+      if (model.supportedGenerationMethods?.includes("generateContent")) {
+        names.push(model.name.replace(/^models\//, ""));
+      }
+    }
+    pageToken = data.nextPageToken;
+  } while (pageToken);
+  return names;
+}
+
+let resolvedModel: Promise<string> | undefined;
+
+/**
+ * 使う TTS モデル名を返す。GEMINI_TTS_MODEL があればそのまま使い、無ければ一覧 API から選ぶ。
+ * 選んだ結果はプロセスの間使い回す。一覧の取得に失敗したときは使い回さず、次の呼び出しで取り直す。
+ * 選べるモデルが無いときに固定のモデル名へ戻すと、廃止済みのモデルで黙って失敗し続けるためエラーにする。
+ */
+function resolveTtsModel(apiKey: string): Promise<string> {
+  const fromEnv = process.env.GEMINI_TTS_MODEL?.trim();
+  if (fromEnv) return Promise.resolve(fromEnv);
+
+  resolvedModel ??= listGenerateContentModels(apiKey)
+    .then((names) => {
+      const model = pickLatestFlashTtsModel(names);
+      if (!model) {
+        throw new Error(
+          "No Gemini flash TTS model found in the model list. Set GEMINI_TTS_MODEL to choose one.",
+        );
+      }
+      return model;
+    })
+    .catch((e) => {
+      resolvedModel = undefined;
+      throw e;
+    });
+  return resolvedModel;
+}
 
 const AVAILABLE_VOICES = [
   "Zephyr", "Puck", "Charon", "Kore", "Fenrir", "Leda", "Orus", "Aoede",
@@ -50,6 +140,7 @@ class HTTPError extends Error {
 }
 
 async function callGeminiTTS(
+  model: string,
   prompt: string,
   voiceName: string,
   apiKey: string,
@@ -66,7 +157,9 @@ async function callGeminiTTS(
     },
   });
 
-  const res = await fetch(`${GEMINI_API_URL}?key=${apiKey}`, {
+  const url =
+    `${GEMINI_API_BASE_URL}${encodeURIComponent(model)}:generateContent`;
+  const res = await fetch(`${url}?key=${apiKey}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body,
@@ -120,7 +213,7 @@ async function generateVoice(args: {
   prompt: string;
   voice_name: string;
   output_path: string;
-}): Promise<{ output_path: string; duration_ms: number }> {
+}): Promise<{ output_path: string; model: string; duration_ms: number }> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     throw new Error("GEMINI_API_KEY env var is required");
@@ -135,12 +228,13 @@ async function generateVoice(args: {
   }
 
   const started = Date.now();
+  const model = await resolveTtsModel(apiKey);
   let attempt = 0;
   let pcm: Uint8Array;
   while (true) {
     attempt += 1;
     try {
-      pcm = await callGeminiTTS(args.prompt, args.voice_name, apiKey);
+      pcm = await callGeminiTTS(model, args.prompt, args.voice_name, apiKey);
       break;
     } catch (e) {
       if (
@@ -161,12 +255,13 @@ async function generateVoice(args: {
 
   return {
     output_path: args.output_path,
+    model,
     duration_ms: Date.now() - started,
   };
 }
 
 const server = new Server(
-  { name: "sound-voice-mcp", version: "0.1.0" },
+  { name: "sound-voice-mcp", version: "0.2.0" },
   { capabilities: { tools: {} } },
 );
 

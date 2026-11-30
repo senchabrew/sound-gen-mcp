@@ -1,6 +1,6 @@
 # @senchabrew/gemini-tts-mcp
 
-An MCP (Model Context Protocol) server that wraps **Google Gemini TTS** (`gemini-2.5-flash-preview-tts`) for use with Claude Code, Claude Desktop, Cowork, or any MCP-compliant client.
+An MCP (Model Context Protocol) server that wraps **Google Gemini TTS** (the newest flash TTS model by default) for use with Claude Code, Claude Desktop, Cowork, or any MCP-compliant client.
 
 Generate natural-sounding speech audio from text, with 30+ prebuilt voices and natural-language direction prompts (e.g. *"in a frustrated tone"*, *"slowly and clearly"*).
 
@@ -24,6 +24,21 @@ Add the server to your client's MCP configuration. For Claude Desktop, edit `~/L
 
 Get a Gemini API key at <https://aistudio.google.com/apikey>. Restart your client to load the server.
 
+### Choosing the model
+
+When `GEMINI_TTS_MODEL` is unset, the server asks the Gemini API for its model list on the first `generate-voice` call and picks the newest **flash** TTS model (`gemini-<version>-flash-tts`). Lite and Pro models are not picked. If the newest version has both a stable and a preview model, the stable one wins. The chosen model is reused until the server restarts, and every `generate-voice` result reports it in `model`.
+
+Set `GEMINI_TTS_MODEL` to pin a model, for example to keep the voice from changing when Google releases a new version:
+
+```json
+"env": {
+  "GEMINI_API_KEY": "AIza...",
+  "GEMINI_TTS_MODEL": "gemini-3.8-flash-tts"
+}
+```
+
+The value is passed to the API as-is. An unknown model name fails with the API's HTTP error.
+
 Requires Node.js 20 or later.
 
 ## Tools
@@ -43,7 +58,7 @@ Generate speech audio and save it as a WAV file (24 kHz, mono, 16-bit PCM).
 **Output**:
 
 ```json
-{ "success": true, "output_path": "/path/to/out.wav", "duration_ms": 3175 }
+{ "success": true, "output_path": "/path/to/out.wav", "model": "gemini-3.8-flash-tts", "duration_ms": 3175 }
 ```
 
 On HTTP 429, the server retries up to 3 times with a 60-second backoff before failing.
