@@ -6,16 +6,10 @@
  *                   128kbps MP3 (output_format=mp3_44100_128) として保存
  *
  * Auth: ELEVENLABS_API_KEY 環境変数
- * Transport: stdio
+ * Transport: stdio (src/server.ts)
  *
  * 出力 bitrate は AURIS 再生互換性のため 128kbps に固定。
  */
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
-} from "@modelcontextprotocol/sdk/types.js";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
@@ -124,14 +118,8 @@ async function generateSfx(args: {
   };
 }
 
-const server = new Server(
-  { name: "sound-sfx-mcp", version: "0.1.0" },
-  { capabilities: { tools: {} } },
-);
-
-server.setRequestHandler(ListToolsRequestSchema, async () => ({
-  tools: [
-    {
+export const tools = [
+  {
       name: "generate-sfx",
       description:
         "ElevenLabs Sound Effects で SE/AMB を生成し、128kbps MP3 (mp3_44100_128) として指定パスに保存する。429 は内部で最大 3 回バックオフリトライ (10s 間隔)。",
@@ -166,12 +154,9 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
         required: ["prompt_en", "duration_seconds", "output_path"],
       },
     },
-  ],
-}));
+];
 
-server.setRequestHandler(CallToolRequestSchema, async (req) => {
-  const { name, arguments: args } = req.params;
-
+export async function callTool(name: string, args: unknown) {
   if (name === "generate-sfx") {
     try {
       const result = await generateSfx(
@@ -205,7 +190,4 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
   }
 
   throw new Error(`Unknown tool: ${name}`);
-});
-
-const transport = new StdioServerTransport();
-await server.connect(transport);
+}

@@ -13885,11 +13885,11 @@ var Protocol = class {
    *
    * The Protocol object assumes ownership of the Transport, replacing any callbacks that have already been set, and expects that it is the only user of the Transport instance going forward.
    */
-  async connect(transport2) {
+  async connect(transport) {
     if (this._transport) {
       throw new Error("Already connected to a transport. Call close() before connecting to a new transport, or use a separate Protocol instance per connection.");
     }
-    this._transport = transport2;
+    this._transport = transport;
     const _onclose = this.transport?.onclose;
     this._transport.onclose = () => {
       _onclose?.();
@@ -15648,44 +15648,37 @@ async function generateVoice(args) {
     duration_ms: Date.now() - started
   };
 }
-var server = new Server(
-  { name: "sound-voice-mcp", version: "0.2.0" },
-  { capabilities: { tools: {} } }
-);
-server.setRequestHandler(ListToolsRequestSchema, async () => ({
-  tools: [
-    {
-      name: "generate-voice",
-      description: "Gemini TTS \u3067\u30BB\u30EA\u30D5\u97F3\u58F0\u3092\u751F\u6210\u3057\u3001WAV \u30D5\u30A1\u30A4\u30EB (24kHz/mono/16-bit) \u3068\u3057\u3066\u6307\u5B9A\u30D1\u30B9\u306B\u4FDD\u5B58\u3059\u308B\u3002429 \u306F\u5185\u90E8\u3067\u6700\u5927 3 \u56DE\u30D0\u30C3\u30AF\u30AA\u30D5\u30EA\u30C8\u30E9\u30A4\u3002",
-      inputSchema: {
-        type: "object",
-        properties: {
-          prompt: {
-            type: "string",
-            description: "\u5B8C\u6210\u6E08\u307F\u306E TTS \u30D7\u30ED\u30F3\u30D7\u30C8 (\u4F8B: '\u7DCA\u8FEB\u3057\u305F\u72B6\u6CC1\u3067\uFF1A\u300C\u4ECA\u306E\u3001\u7DCA\u6025\u901F\u5831\u30E1\u30FC\u30EB\u306D\u3002\u300D')"
-          },
-          voice_name: {
-            type: "string",
-            description: "Gemini voice \u540D (list-voices \u3067\u53D6\u5F97)",
-            enum: [...AVAILABLE_VOICES]
-          },
-          output_path: {
-            type: "string",
-            description: "\u51FA\u529B WAV \u306E\u7D76\u5BFE\u30D1\u30B9\u3002\u89AA\u30C7\u30A3\u30EC\u30AF\u30C8\u30EA\u306F\u81EA\u52D5\u4F5C\u6210\u3002Cowork \u3068\u306E\u30DE\u30A6\u30F3\u30C8\u5171\u6709\u9818\u57DF\u5185\u3092\u6307\u5B9A"
-          }
+var tools = [
+  {
+    name: "generate-voice",
+    description: "Gemini TTS \u3067\u30BB\u30EA\u30D5\u97F3\u58F0\u3092\u751F\u6210\u3057\u3001WAV \u30D5\u30A1\u30A4\u30EB (24kHz/mono/16-bit) \u3068\u3057\u3066\u6307\u5B9A\u30D1\u30B9\u306B\u4FDD\u5B58\u3059\u308B\u3002429 \u306F\u5185\u90E8\u3067\u6700\u5927 3 \u56DE\u30D0\u30C3\u30AF\u30AA\u30D5\u30EA\u30C8\u30E9\u30A4\u3002",
+    inputSchema: {
+      type: "object",
+      properties: {
+        prompt: {
+          type: "string",
+          description: "\u5B8C\u6210\u6E08\u307F\u306E TTS \u30D7\u30ED\u30F3\u30D7\u30C8 (\u4F8B: '\u7DCA\u8FEB\u3057\u305F\u72B6\u6CC1\u3067\uFF1A\u300C\u4ECA\u306E\u3001\u7DCA\u6025\u901F\u5831\u30E1\u30FC\u30EB\u306D\u3002\u300D')"
         },
-        required: ["prompt", "voice_name", "output_path"]
-      }
-    },
-    {
-      name: "list-voices",
-      description: "\u5229\u7528\u53EF\u80FD\u306A Gemini TTS voice \u540D\u306E\u4E00\u89A7\u3092\u8FD4\u3059",
-      inputSchema: { type: "object", properties: {} }
+        voice_name: {
+          type: "string",
+          description: "Gemini voice \u540D (list-voices \u3067\u53D6\u5F97)",
+          enum: [...AVAILABLE_VOICES]
+        },
+        output_path: {
+          type: "string",
+          description: "\u51FA\u529B WAV \u306E\u7D76\u5BFE\u30D1\u30B9\u3002\u89AA\u30C7\u30A3\u30EC\u30AF\u30C8\u30EA\u306F\u81EA\u52D5\u4F5C\u6210\u3002Cowork \u3068\u306E\u30DE\u30A6\u30F3\u30C8\u5171\u6709\u9818\u57DF\u5185\u3092\u6307\u5B9A"
+        }
+      },
+      required: ["prompt", "voice_name", "output_path"]
     }
-  ]
-}));
-server.setRequestHandler(CallToolRequestSchema, async (req) => {
-  const { name, arguments: args } = req.params;
+  },
+  {
+    name: "list-voices",
+    description: "\u5229\u7528\u53EF\u80FD\u306A Gemini TTS voice \u540D\u306E\u4E00\u89A7\u3092\u8FD4\u3059",
+    inputSchema: { type: "object", properties: {} }
+  }
+];
+async function callTool(name, args) {
   if (name === "list-voices") {
     return {
       content: [
@@ -15723,6 +15716,16 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
     }
   }
   throw new Error(`Unknown tool: ${name}`);
-});
-var transport = new StdioServerTransport();
-await server.connect(transport);
+}
+
+// src/server.ts
+var server = new Server(
+  { name: "sound-voice-mcp", version: "0.2.0" },
+  { capabilities: { tools: {} } }
+);
+server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools }));
+server.setRequestHandler(
+  CallToolRequestSchema,
+  async (req) => callTool(req.params.name, req.params.arguments)
+);
+await server.connect(new StdioServerTransport());

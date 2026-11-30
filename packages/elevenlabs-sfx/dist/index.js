@@ -13885,11 +13885,11 @@ var Protocol = class {
    *
    * The Protocol object assumes ownership of the Transport, replacing any callbacks that have already been set, and expects that it is the only user of the Transport instance going forward.
    */
-  async connect(transport2) {
+  async connect(transport) {
     if (this._transport) {
       throw new Error("Already connected to a transport. Call close() before connecting to a new transport, or use a separate Protocol instance per connection.");
     }
-    this._transport = transport2;
+    this._transport = transport;
     const _onclose = this.transport?.onclose;
     this._transport.onclose = () => {
       _onclose?.();
@@ -15532,47 +15532,40 @@ async function generateSfx(args) {
     bytes: audio.length
   };
 }
-var server = new Server(
-  { name: "sound-sfx-mcp", version: "0.1.0" },
-  { capabilities: { tools: {} } }
-);
-server.setRequestHandler(ListToolsRequestSchema, async () => ({
-  tools: [
-    {
-      name: "generate-sfx",
-      description: "ElevenLabs Sound Effects \u3067 SE/AMB \u3092\u751F\u6210\u3057\u3001128kbps MP3 (mp3_44100_128) \u3068\u3057\u3066\u6307\u5B9A\u30D1\u30B9\u306B\u4FDD\u5B58\u3059\u308B\u3002429 \u306F\u5185\u90E8\u3067\u6700\u5927 3 \u56DE\u30D0\u30C3\u30AF\u30AA\u30D5\u30EA\u30C8\u30E9\u30A4 (10s \u9593\u9694)\u3002",
-      inputSchema: {
-        type: "object",
-        properties: {
-          prompt_en: {
-            type: "string",
-            description: "\u82F1\u8A9E\u30D7\u30ED\u30F3\u30D7\u30C8 (\u4F8B: 'Emergency alert notification sound, J-Alert style beeping')"
-          },
-          duration_seconds: {
-            type: "number",
-            description: "\u751F\u6210\u3059\u308B\u79D2\u6570 (0 < x <= 22)\u3002SE \u306F 3\u3001AMB \u306F 15 \u63A8\u5968",
-            exclusiveMinimum: 0,
-            maximum: 22
-          },
-          prompt_influence: {
-            type: "number",
-            description: "0.0\u301C1.0\u3002\u30D7\u30ED\u30F3\u30D7\u30C8\u3078\u306E\u5FE0\u5B9F\u5EA6\u3002SE \u63A8\u5968 0.4\u3001AMB \u63A8\u5968 0.25\u3002\u7701\u7565\u6642\u306F 0.4",
-            minimum: 0,
-            maximum: 1,
-            default: 0.4
-          },
-          output_path: {
-            type: "string",
-            description: "\u51FA\u529B MP3 \u306E\u7D76\u5BFE\u30D1\u30B9\u3002\u89AA\u30C7\u30A3\u30EC\u30AF\u30C8\u30EA\u306F\u81EA\u52D5\u4F5C\u6210\u3002Cowork \u3068\u306E\u30DE\u30A6\u30F3\u30C8\u5171\u6709\u9818\u57DF\u5185\u3092\u6307\u5B9A"
-          }
+var tools = [
+  {
+    name: "generate-sfx",
+    description: "ElevenLabs Sound Effects \u3067 SE/AMB \u3092\u751F\u6210\u3057\u3001128kbps MP3 (mp3_44100_128) \u3068\u3057\u3066\u6307\u5B9A\u30D1\u30B9\u306B\u4FDD\u5B58\u3059\u308B\u3002429 \u306F\u5185\u90E8\u3067\u6700\u5927 3 \u56DE\u30D0\u30C3\u30AF\u30AA\u30D5\u30EA\u30C8\u30E9\u30A4 (10s \u9593\u9694)\u3002",
+    inputSchema: {
+      type: "object",
+      properties: {
+        prompt_en: {
+          type: "string",
+          description: "\u82F1\u8A9E\u30D7\u30ED\u30F3\u30D7\u30C8 (\u4F8B: 'Emergency alert notification sound, J-Alert style beeping')"
         },
-        required: ["prompt_en", "duration_seconds", "output_path"]
-      }
+        duration_seconds: {
+          type: "number",
+          description: "\u751F\u6210\u3059\u308B\u79D2\u6570 (0 < x <= 22)\u3002SE \u306F 3\u3001AMB \u306F 15 \u63A8\u5968",
+          exclusiveMinimum: 0,
+          maximum: 22
+        },
+        prompt_influence: {
+          type: "number",
+          description: "0.0\u301C1.0\u3002\u30D7\u30ED\u30F3\u30D7\u30C8\u3078\u306E\u5FE0\u5B9F\u5EA6\u3002SE \u63A8\u5968 0.4\u3001AMB \u63A8\u5968 0.25\u3002\u7701\u7565\u6642\u306F 0.4",
+          minimum: 0,
+          maximum: 1,
+          default: 0.4
+        },
+        output_path: {
+          type: "string",
+          description: "\u51FA\u529B MP3 \u306E\u7D76\u5BFE\u30D1\u30B9\u3002\u89AA\u30C7\u30A3\u30EC\u30AF\u30C8\u30EA\u306F\u81EA\u52D5\u4F5C\u6210\u3002Cowork \u3068\u306E\u30DE\u30A6\u30F3\u30C8\u5171\u6709\u9818\u57DF\u5185\u3092\u6307\u5B9A"
+        }
+      },
+      required: ["prompt_en", "duration_seconds", "output_path"]
     }
-  ]
-}));
-server.setRequestHandler(CallToolRequestSchema, async (req) => {
-  const { name, arguments: args } = req.params;
+  }
+];
+async function callTool(name, args) {
   if (name === "generate-sfx") {
     try {
       const result = await generateSfx(
@@ -15600,6 +15593,16 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
     }
   }
   throw new Error(`Unknown tool: ${name}`);
-});
-var transport = new StdioServerTransport();
-await server.connect(transport);
+}
+
+// src/server.ts
+var server = new Server(
+  { name: "sound-sfx-mcp", version: "0.1.0" },
+  { capabilities: { tools: {} } }
+);
+server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools }));
+server.setRequestHandler(
+  CallToolRequestSchema,
+  async (req) => callTool(req.params.name, req.params.arguments)
+);
+await server.connect(new StdioServerTransport());

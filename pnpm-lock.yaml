@@ -40,6 +40,12 @@ importers:
         specifier: ^5.7.2
         version: 5.9.3
 
+  packages/sound-all:
+    dependencies:
+      '@modelcontextprotocol/sdk':
+        specifier: '*'
+        version: 1.29.0(zod@4.4.3)
+
 packages:
 
   '@esbuild/aix-ppc64@0.24.2':

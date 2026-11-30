@@ -8,14 +8,8 @@
  *
  * Auth: GEMINI_API_KEY 環境変数
  * Model: GEMINI_TTS_MODEL 環境変数。省略時は一覧 API から最新の flash 系 TTS モデルを選ぶ
- * Transport: stdio
+ * Transport: stdio (src/server.ts)
  */
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
-} from "@modelcontextprotocol/sdk/types.js";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
@@ -260,50 +254,42 @@ async function generateVoice(args: {
   };
 }
 
-const server = new Server(
-  { name: "sound-voice-mcp", version: "0.2.0" },
-  { capabilities: { tools: {} } },
-);
-
-server.setRequestHandler(ListToolsRequestSchema, async () => ({
-  tools: [
-    {
-      name: "generate-voice",
-      description:
-        "Gemini TTS でセリフ音声を生成し、WAV ファイル (24kHz/mono/16-bit) として指定パスに保存する。429 は内部で最大 3 回バックオフリトライ。",
-      inputSchema: {
-        type: "object",
-        properties: {
-          prompt: {
-            type: "string",
-            description:
-              "完成済みの TTS プロンプト (例: '緊迫した状況で：「今の、緊急速報メールね。」')",
-          },
-          voice_name: {
-            type: "string",
-            description: "Gemini voice 名 (list-voices で取得)",
-            enum: [...AVAILABLE_VOICES],
-          },
-          output_path: {
-            type: "string",
-            description:
-              "出力 WAV の絶対パス。親ディレクトリは自動作成。Cowork とのマウント共有領域内を指定",
-          },
+// ツール定義と呼び出し。単体起動は server.ts、複数サーバーをまとめる側もこれを使う。
+export const tools = [
+  {
+    name: "generate-voice",
+    description:
+      "Gemini TTS でセリフ音声を生成し、WAV ファイル (24kHz/mono/16-bit) として指定パスに保存する。429 は内部で最大 3 回バックオフリトライ。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        prompt: {
+          type: "string",
+          description:
+            "完成済みの TTS プロンプト (例: '緊迫した状況で：「今の、緊急速報メールね。」')",
         },
-        required: ["prompt", "voice_name", "output_path"],
+        voice_name: {
+          type: "string",
+          description: "Gemini voice 名 (list-voices で取得)",
+          enum: [...AVAILABLE_VOICES],
+        },
+        output_path: {
+          type: "string",
+          description:
+            "出力 WAV の絶対パス。親ディレクトリは自動作成。Cowork とのマウント共有領域内を指定",
+        },
       },
+      required: ["prompt", "voice_name", "output_path"],
     },
-    {
-      name: "list-voices",
-      description: "利用可能な Gemini TTS voice 名の一覧を返す",
-      inputSchema: { type: "object", properties: {} },
-    },
-  ],
-}));
+  },
+  {
+    name: "list-voices",
+    description: "利用可能な Gemini TTS voice 名の一覧を返す",
+    inputSchema: { type: "object", properties: {} },
+  },
+];
 
-server.setRequestHandler(CallToolRequestSchema, async (req) => {
-  const { name, arguments: args } = req.params;
-
+export async function callTool(name: string, args: unknown) {
   if (name === "list-voices") {
     return {
       content: [
@@ -343,7 +329,4 @@ server.setRequestHandler(CallToolRequestSchema, async (req) => {
   }
 
   throw new Error(`Unknown tool: ${name}`);
-});
-
-const transport = new StdioServerTransport();
-await server.connect(transport);
+}
