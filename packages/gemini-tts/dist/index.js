@@ -15586,6 +15586,11 @@ async function callGeminiTTS(model, prompt, voiceName, apiKey) {
   }
   return Buffer.from(inline.data, "base64");
 }
+function toWav(audio) {
+  const buf = Buffer.from(audio);
+  if (buf.subarray(0, 4).toString("ascii") === "RIFF") return buf;
+  return pcmToWav(buf);
+}
 function pcmToWav(pcm) {
   const sampleRate = 24e3;
   const numChannels = 1;
@@ -15625,11 +15630,11 @@ async function generateVoice(args) {
   const started = Date.now();
   const model = await resolveTtsModel(apiKey);
   let attempt = 0;
-  let pcm;
+  let audio;
   while (true) {
     attempt += 1;
     try {
-      pcm = await callGeminiTTS(model, args.prompt, args.voice_name, apiKey);
+      audio = await callGeminiTTS(model, args.prompt, args.voice_name, apiKey);
       break;
     } catch (e) {
       if (e instanceof HTTPError && e.status === 429 && attempt <= MAX_RETRIES) {
@@ -15639,7 +15644,7 @@ async function generateVoice(args) {
       throw e;
     }
   }
-  const wav = pcmToWav(pcm);
+  const wav = toWav(audio);
   await mkdir(dirname(args.output_path), { recursive: true });
   await writeFile(args.output_path, wav);
   return {
