@@ -178,11 +178,15 @@ async function callGeminiTTS(
  * Gemini の返す音声を WAV ファイルの中身にする。
  * モデルによっては完成した WAV (RIFF ヘッダー・C2PA 署名チャンク付き) を返すので、
  * それにヘッダーを重ねると内側のヘッダーと署名が音として再生され、頭と末尾にノイズが乗る。
- * 先頭が RIFF ならそのまま使い、生の PCM のときだけヘッダーを付ける。
+ * RIFF/WAVE で始まるならそのまま使い、生の PCM のときだけヘッダーを付ける。
  */
 function toWav(audio: Uint8Array): Buffer {
   const buf = Buffer.from(audio);
-  if (buf.subarray(0, 4).toString("ascii") === "RIFF") return buf;
+  const isWav =
+    buf.length >= 12 &&
+    buf.toString("ascii", 0, 4) === "RIFF" &&
+    buf.toString("ascii", 8, 12) === "WAVE";
+  if (isWav) return buf;
   return pcmToWav(buf);
 }
 
@@ -271,7 +275,7 @@ export const tools = [
   {
     name: "generate-voice",
     description:
-      "Gemini TTS でセリフ音声を生成し、WAV ファイル (24kHz/mono/16-bit) として指定パスに保存する。429 は内部で最大 3 回バックオフリトライ。",
+      "Gemini TTS でセリフ音声を生成し、WAV ファイルとして指定パスに保存する。429 は内部で最大 3 回バックオフリトライ。",
     inputSchema: {
       type: "object",
       properties: {

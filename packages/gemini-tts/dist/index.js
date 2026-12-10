@@ -15588,7 +15588,8 @@ async function callGeminiTTS(model, prompt, voiceName, apiKey) {
 }
 function toWav(audio) {
   const buf = Buffer.from(audio);
-  if (buf.subarray(0, 4).toString("ascii") === "RIFF") return buf;
+  const isWav = buf.length >= 12 && buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WAVE";
+  if (isWav) return buf;
   return pcmToWav(buf);
 }
 function pcmToWav(pcm) {
@@ -15656,7 +15657,7 @@ async function generateVoice(args) {
 var tools = [
   {
     name: "generate-voice",
-    description: "Gemini TTS \u3067\u30BB\u30EA\u30D5\u97F3\u58F0\u3092\u751F\u6210\u3057\u3001WAV \u30D5\u30A1\u30A4\u30EB (24kHz/mono/16-bit) \u3068\u3057\u3066\u6307\u5B9A\u30D1\u30B9\u306B\u4FDD\u5B58\u3059\u308B\u3002429 \u306F\u5185\u90E8\u3067\u6700\u5927 3 \u56DE\u30D0\u30C3\u30AF\u30AA\u30D5\u30EA\u30C8\u30E9\u30A4\u3002",
+    description: "Gemini TTS \u3067\u30BB\u30EA\u30D5\u97F3\u58F0\u3092\u751F\u6210\u3057\u3001WAV \u30D5\u30A1\u30A4\u30EB\u3068\u3057\u3066\u6307\u5B9A\u30D1\u30B9\u306B\u4FDD\u5B58\u3059\u308B\u3002429 \u306F\u5185\u90E8\u3067\u6700\u5927 3 \u56DE\u30D0\u30C3\u30AF\u30AA\u30D5\u30EA\u30C8\u30E9\u30A4\u3002",
     inputSchema: {
       type: "object",
       properties: {
