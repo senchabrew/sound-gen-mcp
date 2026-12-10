@@ -15726,7 +15726,7 @@ async function callTool(name, args) {
 
 // src/server.ts
 var server = new Server(
-  { name: "sound-voice-mcp", version: "0.2.0" },
+  { name: "sound-voice-mcp", version: "0.2.1" },
   { capabilities: { tools: {} } }
 );
 server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools }));

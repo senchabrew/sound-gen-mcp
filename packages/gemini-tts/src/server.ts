@@ -10,7 +10,7 @@ import {
 import { callTool, tools } from "./index.js";
 
 const server = new Server(
-  { name: "sound-voice-mcp", version: "0.2.0" },
+  { name: "sound-voice-mcp", version: "0.2.1" },
   { capabilities: { tools: {} } },
 );
 
