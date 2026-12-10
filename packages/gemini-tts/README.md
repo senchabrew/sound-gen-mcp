@@ -45,7 +45,7 @@ Requires Node.js 20 or later.
 
 ### `generate-voice`
 
-Generate speech audio and save it as a WAV file (24 kHz, mono, 16-bit PCM).
+Generate speech audio and save it as a WAV file. If Gemini returns a complete WAV, it is saved as-is; raw PCM is wrapped as 24 kHz, mono, 16-bit.
 
 **Input**:
 

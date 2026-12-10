@@ -39,7 +39,7 @@ const metaTools = [
 ];
 
 const server = new Server(
-  { name: "sound-gen", version: "1.0.0" },
+  { name: "sound-gen", version: "1.0.1" },
   { capabilities: { tools: {}, prompts: {} } },
 );
 

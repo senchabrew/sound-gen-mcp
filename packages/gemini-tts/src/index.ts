@@ -3,7 +3,7 @@
  *
  * Tools:
  *   - generate-voice: 完成済みプロンプトと voice 名を受け取り、Gemini TTS で
- *                     PCM を取得して WAV (24kHz/mono/16-bit) に保存
+ *                     音声を取得して WAV に保存
  *   - list-voices:    利用可能な Gemini voice 一覧を返す
  *
  * Auth: GEMINI_API_KEY 環境変数
@@ -175,6 +175,22 @@ async function callGeminiTTS(
 }
 
 /**
+ * Gemini の返す音声を WAV ファイルの中身にする。
+ * モデルによっては完成した WAV (RIFF ヘッダー・C2PA 署名チャンク付き) を返すので、
+ * それにヘッダーを重ねると内側のヘッダーと署名が音として再生され、頭と末尾にノイズが乗る。
+ * RIFF/WAVE で始まるならそのまま使い、生の PCM のときだけヘッダーを付ける。
+ */
+function toWav(audio: Uint8Array): Buffer {
+  const buf = Buffer.from(audio);
+  const isWav =
+    buf.length >= 12 &&
+    buf.toString("ascii", 0, 4) === "RIFF" &&
+    buf.toString("ascii", 8, 12) === "WAVE";
+  if (isWav) return buf;
+  return pcmToWav(buf);
+}
+
+/**
  * Build a WAV file from raw PCM (signed 16-bit little-endian, mono, 24000 Hz).
  */
 function pcmToWav(pcm: Uint8Array): Buffer {
@@ -224,11 +240,11 @@ async function generateVoice(args: {
   const started = Date.now();
   const model = await resolveTtsModel(apiKey);
   let attempt = 0;
-  let pcm: Uint8Array;
+  let audio: Uint8Array;
   while (true) {
     attempt += 1;
     try {
-      pcm = await callGeminiTTS(model, args.prompt, args.voice_name, apiKey);
+      audio = await callGeminiTTS(model, args.prompt, args.voice_name, apiKey);
       break;
     } catch (e) {
       if (
@@ -243,7 +259,7 @@ async function generateVoice(args: {
     }
   }
 
-  const wav = pcmToWav(pcm);
+  const wav = toWav(audio);
   await mkdir(dirname(args.output_path), { recursive: true });
   await writeFile(args.output_path, wav);
 
@@ -259,7 +275,7 @@ export const tools = [
   {
     name: "generate-voice",
     description:
-      "Gemini TTS でセリフ音声を生成し、WAV ファイル (24kHz/mono/16-bit) として指定パスに保存する。429 は内部で最大 3 回バックオフリトライ。",
+      "Gemini TTS でセリフ音声を生成し、WAV ファイルとして指定パスに保存する。429 は内部で最大 3 回バックオフリトライ。",
     inputSchema: {
       type: "object",
       properties: {

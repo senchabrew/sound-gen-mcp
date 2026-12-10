@@ -15586,6 +15586,12 @@ async function callGeminiTTS(model, prompt, voiceName, apiKey) {
   }
   return Buffer.from(inline.data, "base64");
 }
+function toWav(audio) {
+  const buf = Buffer.from(audio);
+  const isWav = buf.length >= 12 && buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WAVE";
+  if (isWav) return buf;
+  return pcmToWav(buf);
+}
 function pcmToWav(pcm) {
   const sampleRate = 24e3;
   const numChannels = 1;
@@ -15625,11 +15631,11 @@ async function generateVoice(args) {
   const started = Date.now();
   const model = await resolveTtsModel(apiKey);
   let attempt = 0;
-  let pcm;
+  let audio;
   while (true) {
     attempt += 1;
     try {
-      pcm = await callGeminiTTS(model, args.prompt, args.voice_name, apiKey);
+      audio = await callGeminiTTS(model, args.prompt, args.voice_name, apiKey);
       break;
     } catch (e) {
       if (e instanceof HTTPError && e.status === 429 && attempt <= MAX_RETRIES) {
@@ -15639,7 +15645,7 @@ async function generateVoice(args) {
       throw e;
     }
   }
-  const wav = pcmToWav(pcm);
+  const wav = toWav(audio);
   await mkdir(dirname(args.output_path), { recursive: true });
   await writeFile(args.output_path, wav);
   return {
@@ -15651,7 +15657,7 @@ async function generateVoice(args) {
 var tools = [
   {
     name: "generate-voice",
-    description: "Gemini TTS \u3067\u30BB\u30EA\u30D5\u97F3\u58F0\u3092\u751F\u6210\u3057\u3001WAV \u30D5\u30A1\u30A4\u30EB (24kHz/mono/16-bit) \u3068\u3057\u3066\u6307\u5B9A\u30D1\u30B9\u306B\u4FDD\u5B58\u3059\u308B\u3002429 \u306F\u5185\u90E8\u3067\u6700\u5927 3 \u56DE\u30D0\u30C3\u30AF\u30AA\u30D5\u30EA\u30C8\u30E9\u30A4\u3002",
+    description: "Gemini TTS \u3067\u30BB\u30EA\u30D5\u97F3\u58F0\u3092\u751F\u6210\u3057\u3001WAV \u30D5\u30A1\u30A4\u30EB\u3068\u3057\u3066\u6307\u5B9A\u30D1\u30B9\u306B\u4FDD\u5B58\u3059\u308B\u3002429 \u306F\u5185\u90E8\u3067\u6700\u5927 3 \u56DE\u30D0\u30C3\u30AF\u30AA\u30D5\u30EA\u30C8\u30E9\u30A4\u3002",
     inputSchema: {
       type: "object",
       properties: {
@@ -15720,7 +15726,7 @@ async function callTool(name, args) {
 
 // src/server.ts
 var server = new Server(
-  { name: "sound-voice-mcp", version: "0.2.0" },
+  { name: "sound-voice-mcp", version: "0.2.1" },
   { capabilities: { tools: {} } }
 );
 server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools }));
